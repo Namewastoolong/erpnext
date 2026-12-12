@@ -55,8 +55,12 @@ from erpnext.stock import get_warehouse_account_map
 from erpnext.stock.doctype.purchase_receipt.purchase_receipt import (
 	get_billed_amount_against_po,
 	get_billed_amount_against_pr,
+<<<<<<< HEAD
 	get_billed_amounts,
 	get_item_account_wise_additional_cost,
+=======
+	get_billed_qty_amount_against_purchase_receipt,
+>>>>>>> 53fbc43 (fix(accounts): count receipt billed qty the way receipt billing status does)
 	get_purchase_receipts_against_po_details,
 	set_amount_net_of_returns,
 	update_billed_amount_based_on_po,
@@ -310,7 +314,9 @@ class PurchaseInvoice(BuyingController):
 		self.validate_write_off_account()
 		self.validate_write_off_cost_center()
 		buying_settings = frappe.get_cached_doc("Buying Settings")
-		if buying_settings.set_landed_cost_based_on_purchase_invoice_rate:
+		if not buying_settings.set_landed_cost_based_on_purchase_invoice_rate:
+			self.validate_multiple_billing("Purchase Receipt", "pr_detail", "amount")
+		elif not self.is_return or self.update_billed_amount_in_purchase_receipt:
 			self.validate_multiple_billing(
 				"Purchase Receipt",
 				"pr_detail",
@@ -318,10 +324,7 @@ class PurchaseInvoice(BuyingController):
 				reference_field="received_qty"
 				if buying_settings.bill_for_rejected_quantity_in_purchase_invoice
 				else "qty",
-				billing_flag="update_billed_amount_in_purchase_receipt",
 			)
-		else:
-			self.validate_multiple_billing("Purchase Receipt", "pr_detail", "amount")
 		self.set_status()
 		self.validate_purchase_receipt_if_update_stock()
 		self.validate_exchange_rate_with_purchase_receipt()
@@ -2141,6 +2144,30 @@ class PurchaseInvoice(BuyingController):
 
 		update_landed_cost_of_returned_receipts(set(updated_pr), update_modified)
 
+<<<<<<< HEAD
+=======
+	def update_billing_status_in_receipts_on_po_lines(self, updated_pr: set, update_modified: bool) -> None:
+		"""Order invoices are spread over every receipt on the line, so billing by qty can shift on any of them."""
+		from erpnext.stock.doctype.purchase_receipt.purchase_receipt import update_billing_percentage
+
+		po_details = list({d.po_detail for d in self.get("items") if d.po_detail})
+		if not po_details:
+			return
+
+		receipts = {pr_item.parent for pr_item in get_purchase_receipts_against_po_details(po_details)}
+		for pr in receipts - updated_pr:
+			pr_doc = frappe.get_lazy_doc("Purchase Receipt", pr)
+			update_billing_percentage(pr_doc, update_modified=update_modified)
+
+	def get_already_billed_amount(self, reference_names, item_ref_dn, based_on):
+		"""Qty billing counts each receipt row's invoiced qty the way the receipt's billing status does."""
+		if based_on != "qty":
+			return super().get_already_billed_amount(reference_names, item_ref_dn, based_on)
+
+		billed = get_billed_qty_amount_against_purchase_receipt(reference_names)
+		return frappe._dict((pr_detail, row["qty"]) for pr_detail, row in billed.items())
+
+>>>>>>> 53fbc43 (fix(accounts): count receipt billed qty the way receipt billing status does)
 	def get_pr_details_billed_amt(self):
 		# Get billed amount based on purchase receipt item reference (pr_detail) in purchase invoice
 
